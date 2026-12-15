@@ -75,7 +75,7 @@ jobs:
 
           APPLICATION_NAME = DylibBuilder
           DylibBuilder_FILES = DylibBuilder.m
-          DylibBuilder_CFLAGS = -fobjc-arc
+          DylibBuilder_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
           DylibBuilder_FRAMEWORKS = UIKit Foundation UniformTypeIdentifiers
           DylibBuilder_LDFLAGS = -lz
 
