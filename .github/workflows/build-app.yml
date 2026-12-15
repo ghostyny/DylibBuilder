@@ -1,0 +1,98 @@
+name: Build DylibBuilder IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Theos and iOS Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtinfo6 zip
+          export THEOS=$HOME/theos
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
+          curl -fsSL --retry 3 https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJf - -C "$THEOS/toolchain/"
+          "$THEOS/bin/install-sdk" iPhoneOS16.5
+
+      - name: Build DylibBuilder IPA
+        run: |
+          mkdir -p Resources
+          cat << 'EOF' > Resources/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>ru</string>
+            <key>CFBundleDisplayName</key>
+            <string>DylibBuilder</string>
+            <key>CFBundleExecutable</key>
+            <string>DylibBuilder</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.berserk.dylibbuilder</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>DylibBuilder</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>LSSupportsOpeningDocumentsInPlace</key>
+            <true/>
+            <key>UIFileSharingEnabled</key>
+            <true/>
+            <key>UILaunchScreen</key>
+            <dict/>
+            <key>UIRequiredDeviceCapabilities</key>
+            <array>
+              <string>arm64</string>
+            </array>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationPortrait</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+
+          cat << 'EOF' > Makefile
+          TARGET := iphone:clang:16.5:15.0
+          ARCHS := arm64
+
+          include $(THEOS)/makefiles/common.mk
+
+          APPLICATION_NAME = DylibBuilder
+          DylibBuilder_FILES = DylibBuilder.m
+          DylibBuilder_CFLAGS = -fobjc-arc
+          DylibBuilder_FRAMEWORKS = UIKit Foundation UniformTypeIdentifiers
+          DylibBuilder_LDFLAGS = -lz
+
+          include $(THEOS_MAKE_PATH)/application.mk
+          EOF
+
+          make FINALPACKAGE=1
+          APP_DIR=$(find .theos/obj -maxdepth 3 -name "DylibBuilder.app" -type d | head -n 1)
+          mkdir -p Payload
+          cp -r "$APP_DIR" Payload/
+          cp Resources/Info.plist Payload/DylibBuilder.app/Info.plist
+          printf "APPL????" > Payload/DylibBuilder.app/PkgInfo
+          chmod +x Payload/DylibBuilder.app/DylibBuilder
+          zip -qry DylibBuilder.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DylibBuilder-ipa
+          path: DylibBuilder.ipa
